@@ -2,7 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Interactive Warehouse Benchmark — IWB_202609091200 — 2026-09-09 (50 users)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="snowflake-source" content="cortex-agent-authored">
+<script type="application/json" id="snowflake-report-metadata">
+{
+ "generated": "2026-11-30",
+ "intent": "Latency-target benchmark (P95 <= 1 s, 50 users) of a TPC-H shipped-items dashboard query on an interactive warehouse",
+ "dataSources": [
+  {
+   "type": "query",
+   "warehouse": "IWB_202611301200_INT_WH",
+   "sql": "-- Original: one month, nation (pre-aggregated)\nSELECT L_SHIPDATE, SUM(ITEMS) AS ITEMS\nFROM IWB_202611301200_DB.TPCH_AGG.SHIPPED_ITEMS_DAILY\nWHERE L_SHIPDATE BETWEEN '1996-01-01' AND '1996-01-31' AND N_NAME = 'UNITED STATES'\nGROUP BY ALL\nORDER BY L_SHIPDATE"
+  },
+  {
+   "type": "query",
+   "warehouse": "IWB_202611301200_INT_WH",
+   "sql": "-- Original: one month, nation\nSELECT L_SHIPDATE::DATE AS L_SHIPDATE, COUNT(*) AS ITEMS\nFROM LINEITEM AS L\n  INNER JOIN ORDERS AS O ON L_ORDERKEY = O_ORDERKEY\n  INNER JOIN CUSTOMER AS C ON O_CUSTKEY = C_CUSTKEY\n  INNER JOIN NATION AS N ON C_NATIONKEY = N_NATIONKEY\nWHERE L_SHIPDATE BETWEEN '1996-01-01' AND '1996-01-31' AND N_NAME = 'UNITED STATES'\nGROUP BY ALL\nORDER BY L_SHIPDATE"
+  },
+  {
+   "type": "query",
+   "warehouse": "IWB_202611301200_STD_WH",
+   "sql": "SELECT * FROM IWB_202611301200_DB.SPCS.QH_RUN_5 -- QUERY_HISTORY_BY_WAREHOUSE, QUERY_TAG='IWB_202611301200', epoch 1796077411-1796077591"
+  }
+ ],
+ "sections": [
+  {
+   "id": "exec-summary",
+   "title": "Executive Summary",
+   "producerNotes": "Final iteration (run 5) numbers; runs 1-4 in Escalation Path."
+  }
+ ]
+}
+</script>
+<title>Interactive Warehouse Benchmark — IWB_202611301200 — 2026-11-30 (50 users)</title>
 <style>
   :root { --snow-blue:#29B5E8; --snow-navy:#11567F; --ok:#1a9c5b; --warn:#c98600; --bad:#c74141; --bg:#f7fbfd; --fg:#1d2939; --muted:#5b6b7a; --card:#ffffff; --border:#e3ebf1; }
   * { box-sizing:border-box; }
@@ -47,80 +79,86 @@
 <body>
 <header>
   <h1>Interactive Warehouse Benchmark</h1>
-  <div class="sub">Solution: <strong>IWB_202609091200</strong> &nbsp;·&nbsp; TPC-H SF100 (150M orders, 15M customers) &nbsp;·&nbsp; 2026-09-09 &nbsp;·&nbsp; 50 concurrent users &nbsp;·&nbsp; 3-minute run</div>
+  <div class="sub">Solution: <strong>IWB_202611301200</strong> &nbsp;·&nbsp; TPCH SF100 (SNOWFLAKE_SAMPLE_DATA) &nbsp;·&nbsp; 2026-11-30 &nbsp;·&nbsp; 50 concurrent users, think time 0.5–1.5 s (mean 1.0 s) &nbsp;·&nbsp; 3-minute run</div>
 </header>
 
 <main>
 
-<section>
+<section id="exec-summary">
   <h2>Executive Summary</h2>
   <div class="grid3">
     <div class="metric">
       <div class="lbl">P95 — Snowflake (server-side)</div>
-      <div class="val">816 ms <span class="pill ok">under goal</span></div>
+      <div class="val">511 ms <span class="pill ok">under goal</span></div>
     </div>
     <div class="metric">
       <div class="lbl">P50 — Snowflake (server-side)</div>
-      <div class="val">498 ms <span class="pill ok">under goal</span></div>
+      <div class="val">102 ms <span class="pill ok">under goal</span></div>
     </div>
     <div class="metric">
       <div class="lbl">P50 — Client (end-to-end)</div>
-      <div class="val">530 ms <span class="pill ok">under goal</span></div>
+      <div class="val">110 ms <span class="pill ok">under goal</span></div>
     </div>
     <div class="metric">
       <div class="lbl">Throughput</div>
-      <div class="val">31.6 req/s</div>
+      <div class="val">41.8 req/s</div>
     </div>
     <div class="metric">
       <div class="lbl">Total requests</div>
-      <div class="val">5657</div>
+      <div class="val">7,500</div>
     </div>
     <div class="metric">
       <div class="lbl">Failures</div>
-      <div class="val">0 / 5657 <span class="pill ok">100% success</span></div>
+      <div class="val">0 / 7,500 <span class="pill ok">100% success</span></div>
     </div>
   </div>
   <div class="good">
-    <strong>Goal met.</strong> With 50 concurrent dashboard users hitting five query variants (variable date range, nation, region and market filters) at ~31.6 req/s, both client-side P95 (850&nbsp;ms) and Snowflake server-side P95 (816&nbsp;ms) stay under the 1000&nbsp;ms target. Zero failures, zero queueing, zero fallback hits. Winning configuration reached in one scale-up step: <strong>Interactive Small warehouse with MIN=7 / MAX=10 clusters</strong>, zero-copy over the source tables in <code>DM_TESTTPCH_BENCH_DB.TPCH_SF100</code>.
+    <strong>Goal met: P95 ≤ 1 s at 50 concurrent users</strong> — server-side P95 511 ms, client-side P95 580 ms on an X-Small interactive warehouse (4 of 8 clusters), after moving the dashboard to a pre-aggregated dynamic table. The original 4-table join on TPCH_SF100 could not meet the goal within Medium × 14 clusters (best P95 2,380 ms) because ~0.9 s of every query was compilation.
   </div>
 </section>
 
 <section>
   <h2>Benchmark Setup</h2>
   <dl class="kv">
-    <dt>Connection</dt><dd>PM</dd>
-    <dt>Database / schema (interactive)</dt><dd>DM_TESTTPCH_BENCH_DB.TPCH_SF100</dd>
-    <dt>Interactive warehouse</dt><dd>IWB_202609091200_BENCH_WH_INT · Small · MIN=7 / MAX=10 clusters · STANDARD scaling · fallback IWB_202609091200_BENCH_WH_STD (X-Small)</dd>
-    <dt>Clusters used</dt><dd>8 of 10 clusters served queries during the load test</dd>
-    <dt>Users</dt><dd>50 concurrent (locust <code>--users 50 --spawn-rate 5</code>)</dd>
+    <dt>Benchmark type</dt><dd>Latency target — P95 goal, scale-up / scale-out allowed</dd>
+    <dt>Connection</dt><dd>PM-SSO</dd>
+    <dt>Database / schema (interactive)</dt><dd>IWB_202611301200_DB.TPCH_AGG (final run); SNOWFLAKE_SAMPLE_DATA.TPCH_SF100 (runs 1–4)</dd>
+    <dt>Interactive warehouse</dt><dd>IWB_202611301200_INT_WH · X-Small, MIN_CLUSTER_COUNT=4, MAX_CLUSTER_COUNT=8, SCALING_POLICY=STANDARD, FALLBACK_WAREHOUSE=IWB_202611301200_STD_WH</dd>
+    <dt>Clusters used</dt><dd>4 of 8 clusters served queries during the load test</dd>
+    <dt>Users</dt><dd>50 concurrent, think time 0.5–1.5 s (mean 1.0 s) (locust <code>--users 50 --spawn-rate 5</code>)</dd>
     <dt>Duration</dt><dd>3-minute run (180 s)</dd>
     <dt>Load driver</dt><dd>SPCS BENCHMARK_LOCUST (Locust 2.45.0, auto-start / auto-quit)</dd>
     <dt>API layer</dt><dd>SPCS BENCHMARK_API (FastAPI + Snowflake connector) · 4 uvicorn workers · POOL_SIZE=50 · CPU_X64_M · 3 instances</dd>
     <dt>Result caching</dt><dd><code>USE_CACHED_RESULT=FALSE</code> (measures Snowflake, not the result cache)</dd>
-    <dt>Query tag</dt><dd><code>QUERY_TAG='IWB_202609091200'</code> (used for server-side isolation)</dd>
+    <dt>Query tag</dt><dd><code>QUERY_TAG='IWB_202611301200'</code> (used for server-side isolation)</dd>
   </dl>
 </section>
 
 <section>
   <h2>Query and Filter Variants</h2>
   <p>Locust rotates through the query variants uniformly at random per request, simulating a dashboard where the user changes the date range or applies filters.</p>
-  <pre>SELECT
-  N_NAME,
-  COUNT(*) AS ORDERS
-FROM ORDERS AS O
-INNER JOIN CUSTOMER AS C ON O_CUSTKEY = C_CUSTKEY
-INNER JOIN NATION   AS N ON C_NATIONKEY = N_NATIONKEY
-WHERE O_ORDERDATE BETWEEN '1996-01-01' AND '1996-12-31'
-GROUP BY ROLLUP (N_NAME)
-ORDER BY N_NAME NULLS LAST;</pre>
+  <pre>-- Final (pre-aggregated) form, run 5
+-- Original: one month, nation (pre-aggregated)
+SELECT L_SHIPDATE, SUM(ITEMS) AS ITEMS
+FROM IWB_202611301200_DB.TPCH_AGG.SHIPPED_ITEMS_DAILY
+WHERE L_SHIPDATE BETWEEN &#x27;1996-01-01&#x27; AND &#x27;1996-01-31&#x27; AND N_NAME = &#x27;UNITED STATES&#x27;
+GROUP BY ALL
+ORDER BY L_SHIPDATE
+
+-- Original form, runs 1-4
+-- Original: one month, nation
+SELECT L_SHIPDATE::DATE AS L_SHIPDATE, COUNT(*) AS ITEMS
+FROM LINEITEM AS L
+  INNER JOIN ORDERS AS O ON L_ORDERKEY = O_ORDERKEY
+  INNER JOIN CUSTOMER AS C ON O_CUSTKEY = C_CUSTKEY
+  INNER JOIN NATION AS N ON C_NATIONKEY = N_NATIONKEY
+WHERE L_SHIPDATE BETWEEN &#x27;1996-01-01&#x27; AND &#x27;1996-01-31&#x27; AND N_NAME = &#x27;UNITED STATES&#x27;
+GROUP BY ALL
+ORDER BY L_SHIPDATE</pre>
   <table>
     <thead><tr><th>Variant</th><th>Additional predicate</th><th>Purpose</th></tr></thead>
     <tbody>
-      <tr><td>base (benchmark-query.sql)</td><td><code>O_ORDERDATE BETWEEN '1996-01-01' AND '1996-12-31'</code></td><td>Full-year rollup, no dimension filter — worst case for the interactive WH.</td></tr>
-      <tr><td>q2 — narrow date</td><td><code>O_ORDERDATE BETWEEN '1995-06-01' AND '1996-06-30'</code></td><td>Different 13-month window — validates pruning on cold date ranges.</td></tr>
-      <tr><td>q3 — nation filter</td><td><code>AND N_NAME = 'GERMANY'</code></td><td>Dashboard filter on a single nation.</td></tr>
-      <tr><td>q4 — region filter</td><td><code>AND R_NAME = 'EUROPE'</code> (adds REGION join)</td><td>Region roll-up — 5 nations, verifies extra join stays cheap.</td></tr>
-      <tr><td>q5 — market filter</td><td><code>AND C_MKTSEGMENT = 'BUILDING'</code></td><td>Customer market-segment filter (~20% of CUSTOMER rows).</td></tr>
+      <tr><td><code>benchmark-query (original)</code></td><td>1996-01 · N_NAME=&#x27;UNITED STATES&#x27;</td><td>Your dashboard query as given</td></tr><tr><td><code>quarter-nation</code></td><td>1995-Q2 · N_NAME=&#x27;GERMANY&#x27;</td><td>Wider date range (quarter), nation filter</td></tr><tr><td><code>year-nation</code></td><td>1997 full year · N_NAME=&#x27;JAPAN&#x27;</td><td>Widest date range (year), nation filter</td></tr><tr><td><code>month-region</code></td><td>1994-03 · R_NAME=&#x27;EUROPE&#x27;</td><td>Region filter instead of nation</td></tr><tr><td><code>month-segment</code></td><td>1998-02 · C_MKTSEGMENT=&#x27;BUILDING&#x27;</td><td>Market segment filter only</td></tr><tr><td><code>quarter-region-segment</code></td><td>1993-Q3 · R_NAME=&#x27;AMERICA&#x27; + C_MKTSEGMENT=&#x27;AUTOMOBILE&#x27;</td><td>Combined region + segment</td></tr><tr><td><code>month-nation-segment</code></td><td>1996-06 · N_NAME=&#x27;UNITED STATES&#x27; + C_MKTSEGMENT=&#x27;MACHINERY&#x27;</td><td>Combined nation + segment</td></tr>
     </tbody>
   </table>
 </section>
@@ -130,13 +168,10 @@ ORDER BY N_NAME NULLS LAST;</pre>
   <table>
     <thead><tr><th>Table</th><th class="num">Rows</th><th class="num">Bytes (GB)</th><th>Cluster key</th><th>Aligned with query predicates?</th></tr></thead>
     <tbody>
-      <tr><td>ORDERS</td><td class="num">150,000,000</td><td class="num">3.73</td><td><code>LINEAR(O_ORDERDATE)</code></td><td>Yes — matches the WHERE clause on <code>O_ORDERDATE</code>.</td></tr>
-      <tr><td>CUSTOMER</td><td class="num">15,000,000</td><td class="num">0.87</td><td><code>LINEAR(C_CUSTKEY)</code></td><td>Yes — matches the join key.</td></tr>
-      <tr><td>NATION</td><td class="num">25</td><td class="num">~0.00</td><td><code>LINEAR(N_NATIONKEY)</code></td><td>Yes — matches the join key (tiny table, effectively broadcasted).</td></tr>
-      <tr><td>REGION</td><td class="num">5</td><td class="num">~0.00</td><td><code>LINEAR(R_REGIONKEY)</code></td><td>Yes — only touched by q4; join key matches.</td></tr>
+      <tr><td>IWB_202611301200_DB.TPCH_AGG.SHIPPED_ITEMS_DAILY (dynamic table, final run)</td><td class="num">315,750</td><td class="num">0.003</td><td>L_SHIPDATE</td><td>Yes — date range prunes; nation/region/segment are plain columns</td></tr><tr><td>SNOWFLAKE_SAMPLE_DATA.TPCH_SF100.LINEITEM (runs 1–4)</td><td class="num">600,037,902</td><td class="num">16.6</td><td>L_SHIPDATE</td><td>Yes for the date filter</td></tr><tr><td>SNOWFLAKE_SAMPLE_DATA.TPCH_SF100.ORDERS (runs 1–4)</td><td class="num">150,000,000</td><td class="num">4.6</td><td>O_ORDERKEY</td><td>No — join side cannot be pruned by date/nation</td></tr><tr><td>SNOWFLAKE_SAMPLE_DATA.TPCH_SF100.CUSTOMER (runs 1–4)</td><td class="num">15,000,000</td><td class="num">1.1</td><td>C_CUSTKEY</td><td>No — nation/segment filter not on cluster key</td></tr><tr><td>SNOWFLAKE_SAMPLE_DATA.TPCH_SF100.NATION / REGION (runs 1–4)</td><td class="num">25 / 5</td><td class="num">0.0</td><td>N_NATIONKEY / R_REGIONKEY</td><td>n/a (tiny)</td></tr>
     </tbody>
   </table>
-  <p style="margin-top:12px">Total working set ≈ <strong>4.6 GB</strong>. This is 1% of an X-Small warehouse's ~350&nbsp;GB cache and fits comfortably in a Small warehouse's ~600&nbsp;GB cache. All tables are already clustered on the columns used by the workload, so <strong>zero-copy is the right path</strong> — no interactive-table copies were needed.</p>
+  <p style="margin-top:12px">Total working set ≈ <strong>0.003 (final) / 22.3 (original join) GB</strong>. Both fit an X-Small cache easily (~350 GB). The original join scanned ~6.3 GB per query because ORDERS and CUSTOMER cannot be pruned by the date/nation filters; the pre-aggregated table scans ~3 MB per query.</p>
 </section>
 
 <section>
@@ -145,7 +180,7 @@ ORDER BY N_NAME NULLS LAST;</pre>
   <table>
     <thead><tr><th>Endpoint</th><th class="num">Requests</th><th class="num">req/s</th><th class="num">Min</th><th class="num">P50</th><th class="num">P90</th><th class="num">P95</th><th class="num">P99</th><th class="num">Max</th></tr></thead>
     <tbody>
-      <tr><td><code>POST /api/run/interactive</code></td><td class="num">5,657</td><td class="num">31.6</td><td class="num">185</td><td class="num">530</td><td class="num">790</td><td class="num">850</td><td class="num">990</td><td class="num">1,224</td></tr>
+      <tr><td>/api/run/interactive</td><td class="num">7,500</td><td class="num">41.8</td><td class="num">69</td><td class="num">110</td><td class="num">440</td><td class="num">580</td><td class="num">830</td><td class="num">2,546</td></tr>
     </tbody>
   </table>
   <p style="margin-top:8px;color:var(--muted);font-size:13px">All values in milliseconds.</p>
@@ -153,11 +188,11 @@ ORDER BY N_NAME NULLS LAST;</pre>
 
 <section>
   <h2>Performance Results — Server-side (Snowflake)</h2>
-  <p>What Snowflake alone spent — compile + execute + queue — measured from <code>INFORMATION_SCHEMA.QUERY_HISTORY_BY_WAREHOUSE</code> over the run window, filtered to <code>QUERY_TAG='IWB_202609091200'</code>.</p>
+  <p>What Snowflake alone spent — compile + execute + queue — measured from <code>INFORMATION_SCHEMA.QUERY_HISTORY_BY_WAREHOUSE</code> over the run window, filtered to <code>QUERY_TAG='IWB_202611301200'</code>.</p>
   <table>
     <thead><tr><th>Warehouse</th><th class="num">N</th><th class="num">P50</th><th class="num">P90</th><th class="num">P95</th><th class="num">P99</th><th class="num">Avg compile</th><th class="num">Avg exec</th><th class="num">Avg queue</th><th class="num">Avg MB scan</th><th class="num">Clusters used</th></tr></thead>
     <tbody>
-      <tr><td>IWB_202609091200_BENCH_WH_INT (Small)</td><td class="num">5,678</td><td class="num">498</td><td class="num">762</td><td class="num">816</td><td class="num">966</td><td class="num">92</td><td class="num">417</td><td class="num">0</td><td class="num">~1,470</td><td class="num">8 of 10</td></tr>
+      <tr><td>IWB_202611301200_INT_WH (X-Small)</td><td class="num">7,471</td><td class="num">102</td><td class="num">391</td><td class="num">511</td><td class="num">752</td><td class="num">150</td><td class="num">23</td><td class="num">0</td><td class="num">3</td><td class="num">4 of 8</td></tr>
     </tbody>
   </table>
   <p style="margin-top:8px;color:var(--muted);font-size:13px">All values in milliseconds unless labelled. N is the count of SUCCESS queries observed.</p>
@@ -169,30 +204,24 @@ ORDER BY N_NAME NULLS LAST;</pre>
   <table>
     <thead><tr><th>Percentile</th><th class="num">Locust (client)</th><th class="num">Snowflake (server)</th><th class="num">Delta (API/HTTP)</th></tr></thead>
     <tbody>
-      <tr><td>P50</td><td class="num">530</td><td class="num">498</td><td class="num">32 ms</td></tr>
-      <tr><td>P95</td><td class="num">850</td><td class="num">816</td><td class="num">34 ms</td></tr>
-      <tr><td>P99</td><td class="num">990</td><td class="num">966</td><td class="num">24 ms</td></tr>
+      <tr><td>P50</td><td class="num">110</td><td class="num">102</td><td class="num">8</td></tr><tr><td>P95</td><td class="num">580</td><td class="num">511</td><td class="num">69</td></tr><tr><td>P99</td><td class="num">830</td><td class="num">752</td><td class="num">78</td></tr>
     </tbody>
   </table>
 
   <h3>Analysis</h3>
-  <p>Client-vs-server delta is small and constant across percentiles (24–34&nbsp;ms). This lines up with the baseline test where the no-op endpoint returned P99=10&nbsp;ms — so ~15–25&nbsp;ms per request is round-trip HTTP + connection-pool acquire + response framing, and the rest is Snowflake time. The delta is flat, not growing with the percentile, so there is no worker/GIL saturation and no connection-pool contention on the API tier. Snowflake is doing effectively all of the observed work.</p>
+  <p>The client–server delta is small (8 ms at P50, 69–78 ms at P95/P99) and in line with the baseline p99 of 1 ms plus HTTP round-trip; it grows only slightly with percentile. The API layer (3 instances × 4 workers, POOL_SIZE 50) is not a bottleneck. In runs 1–4 the delta was also ≤ 70 ms, so the misses there were entirely Snowflake-side (compile + scan of the 4-table join).</p>
 
   <div class="good">
-    <strong>Verdict: Snowflake is the (small remaining) bottleneck.</strong> The API layer contributes ~25&nbsp;ms of overhead — negligible against the 500–800&nbsp;ms of Snowflake time. To push P95 lower you would need to reduce Snowflake time (larger warehouse, tighter clustering, pre-aggregated summary table). Adding more API instances or workers would not move the needle.
+    Both layers meet the goal. Snowflake is the dominant cost (P95 511 ms, mostly compile time); no API tuning needed. The remaining optimization lever is compile time (parameterized queries).
   </div>
 </section>
 
 <section>
   <h2>Client-Side Percentile Comparison</h2>
-  <div class="bar-row"><div class="lbl">P50</div><div class="bar" style="width:54%"></div><div class="val">530 ms</div></div>
-  <div class="bar-row"><div class="lbl">P95</div><div class="bar" style="width:86%"></div><div class="val">850 ms</div></div>
-  <div class="bar-row"><div class="lbl">P99</div><div class="bar" style="width:100%"></div><div class="val">990 ms</div></div>
+  <div class="bar-row"><div class="lbl">P50</div><div class="bar" style="width:13%"></div><div class="val">110 ms</div></div><div class="bar-row"><div class="lbl">P95</div><div class="bar" style="width:70%"></div><div class="val">580 ms</div></div><div class="bar-row"><div class="lbl">P99</div><div class="bar" style="width:100%"></div><div class="val">830 ms</div></div>
 
   <h3>Server-Side Percentile Comparison (Snowflake alone)</h3>
-  <div class="bar-row"><div class="lbl">P50</div><div class="bar" style="width:52%"></div><div class="val">498 ms</div></div>
-  <div class="bar-row"><div class="lbl">P95</div><div class="bar" style="width:84%"></div><div class="val">816 ms</div></div>
-  <div class="bar-row"><div class="lbl">P99</div><div class="bar" style="width:100%"></div><div class="val">966 ms</div></div>
+  <div class="bar-row"><div class="lbl">P50</div><div class="bar" style="width:12%"></div><div class="val">102 ms</div></div><div class="bar-row"><div class="lbl">P95</div><div class="bar" style="width:62%"></div><div class="val">511 ms</div></div><div class="bar-row"><div class="lbl">P99</div><div class="bar" style="width:91%"></div><div class="val">752 ms</div></div>
 </section>
 
 <section>
@@ -200,65 +229,31 @@ ORDER BY N_NAME NULLS LAST;</pre>
   <table>
     <thead><tr><th>QUERY_ID</th><th class="num">Total (ms)</th><th class="num">Compile (ms)</th><th class="num">Execute (ms)</th><th class="num">Queued (ms)</th><th class="num">MB scanned</th></tr></thead>
     <tbody>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f1917</code></td><td class="num">1,204</td><td class="num">88</td><td class="num">1,116</td><td class="num">0</td><td class="num">1,505.6</td></tr>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f18db</code></td><td class="num">1,142</td><td class="num">101</td><td class="num">1,041</td><td class="num">0</td><td class="num">1,548.9</td></tr>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f18cf</code></td><td class="num">1,141</td><td class="num">95</td><td class="num">1,046</td><td class="num">0</td><td class="num">1,548.9</td></tr>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f18fb</code></td><td class="num">1,134</td><td class="num">97</td><td class="num">1,037</td><td class="num">0</td><td class="num">1,548.9</td></tr>
-      <tr><td><code>01c6f587-0e1a-1410-0009-7101b37f10e7</code></td><td class="num">1,119</td><td class="num">124</td><td class="num">995</td><td class="num">0</td><td class="num">1,548.9</td></tr>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f606b</code></td><td class="num">1,100</td><td class="num">121</td><td class="num">979</td><td class="num">0</td><td class="num">1,548.9</td></tr>
-      <tr><td><code>01c6f587-0e1a-1410-0009-7101b37f10c3</code></td><td class="num">1,065</td><td class="num">102</td><td class="num">963</td><td class="num">0</td><td class="num">1,548.9</td></tr>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f2e5f</code></td><td class="num">1,060</td><td class="num">100</td><td class="num">960</td><td class="num">0</td><td class="num">1,548.9</td></tr>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f193b</code></td><td class="num">1,056</td><td class="num">89</td><td class="num">967</td><td class="num">0</td><td class="num">1,505.6</td></tr>
-      <tr><td><code>01c6f588-0e1a-1410-0009-7101b37f2e73</code></td><td class="num">1,043</td><td class="num">80</td><td class="num">963</td><td class="num">0</td><td class="num">1,505.6</td></tr>
+      <tr><td><code>01c8c421-0a1d-2946-0009-71026c58b007</code></td><td class="num">2517</td><td class="num">2478</td><td class="num">39</td><td class="num">0</td><td class="num">2.9</td></tr><tr><td><code>01c8c421-0a1d-248d-0009-71026c590007</code></td><td class="num">2048</td><td class="num">2002</td><td class="num">46</td><td class="num">0</td><td class="num">2.9</td></tr><tr><td><code>01c8c420-0a1d-2701-0009-71026c584f5f</code></td><td class="num">1139</td><td class="num">1073</td><td class="num">66</td><td class="num">0</td><td class="num">2.9</td></tr><tr><td><code>01c8c421-0a1d-2280-0009-71026c58d03f</code></td><td class="num">1107</td><td class="num">1076</td><td class="num">31</td><td class="num">0</td><td class="num">3.0</td></tr><tr><td><code>01c8c41f-0a1d-285d-0009-71026c581a63</code></td><td class="num">1104</td><td class="num">1018</td><td class="num">86</td><td class="num">0</td><td class="num">2.9</td></tr><tr><td><code>01c8c421-0a1d-285d-0009-71026c58c8fb</code></td><td class="num">1104</td><td class="num">1077</td><td class="num">27</td><td class="num">0</td><td class="num">2.9</td></tr><tr><td><code>01c8c420-0a1d-2701-0009-71026c584f9b</code></td><td class="num">1084</td><td class="num">1058</td><td class="num">26</td><td class="num">0</td><td class="num">2.9</td></tr><tr><td><code>01c8c420-0a1d-2701-0009-71026c584c8f</code></td><td class="num">1053</td><td class="num">1030</td><td class="num">23</td><td class="num">0</td><td class="num">2.9</td></tr><tr><td><code>01c8c421-0a1d-285d-0009-71026c58c8ff</code></td><td class="num">1026</td><td class="num">998</td><td class="num">28</td><td class="num">0</td><td class="num">1.6</td></tr><tr><td><code>01c8c420-0a1d-2701-0009-71026c584c7f</code></td><td class="num">1016</td><td class="num">992</td><td class="num">24</td><td class="num">0</td><td class="num">2.9</td></tr>
     </tbody>
   </table>
   <h3>Verdict</h3>
   <ul>
-    <li><strong>Compile is well under control</strong> — 80–124&nbsp;ms across the tail. Plan cache is doing its job; no compile-driven spikes.</li>
-    <li><strong>No queueing at any percentile</strong> — <code>QUEUED_OVERLOAD_TIME=0</code> for every query. MCW at 7-10 is sized right for 50 users.</li>
-    <li><strong>Execute time dominates the tail</strong> — the slowest queries are 960–1116&nbsp;ms of pure execute. This is fundamental per-query cost on Small for a 12-month rollup over 150M orders; reducing further requires either a larger SKU or a pre-aggregated table.</li>
-    <li><strong>Scan volume is uniform (~1.5&nbsp;GB per query)</strong> — pruning on <code>O_ORDERDATE</code> is working; each query reads only the partitions in its date window.</li>
-    <li><strong>Zero fallbacks</strong> — no query exceeded 5&nbsp;s (max observed: 1,204&nbsp;ms), the interactive-cancel threshold. All work stayed on the interactive warehouse.</li>
+    <li><strong>Compile time</strong> dominates the tail: the 10 slowest queries spent 92–98% of their time compiling (up to 2,478 ms), with execution ≤ 86 ms.</li><li><strong>Queueing</strong>: 0 ms across all 7,471 queries.</li><li><strong>Bytes scanned</strong>: ~3 MB per query (vs ~6.3 GB with the original join).</li><li><strong>Fallback</strong>: 0 queries exceeded 5 s; 0 failures.</li>
   </ul>
 </section>
 
 <section>
   <h2>Escalation Path</h2>
   <p>Each row is one benchmark iteration. If only one row is present, the target latency was met at the initial configuration and no scale-up or scale-out was required. If multiple rows are present, they show the sequence of Step 13c decisions that led to the reported numbers.</p>
-  <table>
-    <thead><tr><th class="num">Iter</th><th>WH size</th><th class="num">MIN / MAX clusters</th><th class="num">Clusters used</th><th class="num">Server P95 (ms)</th><th class="num">Client P95 (ms)</th><th class="num">Throughput (rps)</th><th class="num">Queue avg (ms)</th><th>Decision</th></tr></thead>
-    <tbody>
-      <tr><td class="num">1</td><td>X-Small</td><td class="num">7 / 10</td><td class="num">10 of 10</td><td class="num">1,684</td><td class="num">1,700</td><td class="num">25.7</td><td class="num">0</td><td>P95 goal missed by ~700 ms. No queueing observed → scale-out cannot help. Diagnosis: per-query execute time bound. <strong>Scale up X-Small → Small.</strong></td></tr>
-      <tr><td class="num">2</td><td>Small</td><td class="num">7 / 10</td><td class="num">8 of 10</td><td class="num"><strong>816</strong></td><td class="num"><strong>850</strong></td><td class="num">31.6</td><td class="num">0</td><td><strong>Goal met.</strong> Server-side and client-side P95 both under 1000&nbsp;ms. Stop.</td></tr>
-    </tbody>
-  </table>
+  <table><thead><tr><th>Iter</th><th>Data source</th><th>Size</th><th class="num">MIN/MAX clusters</th><th class="num">Clusters used</th><th class="num">Server P95 (ms)</th><th class="num">Avg compile / exec / queue (ms)</th><th>Decision</th></tr></thead><tbody><tr><td>1</td><td>TPCH_SF100 (4-table join)</td><td>X-Small</td><td class="num">4 / 8</td><td class="num">8 of 8</td><td class="num">5,051</td><td class="num">1,035 / 1,714 / 32</td><td>Above goal, queueing &gt; 0 → scale out</td></tr><tr><td>2</td><td>TPCH_SF100 (4-table join)</td><td>X-Small</td><td class="num">4 / 14</td><td class="num">10 of 14</td><td class="num">3,643</td><td class="num">1,045 / 1,195 / 0</td><td>Above goal, no queueing → scale up</td></tr><tr><td>3</td><td>TPCH_SF100 (4-table join)</td><td>Small</td><td class="num">4 / 14</td><td class="num">8 of 14</td><td class="num">2,969</td><td class="num">856 / 851 / 3</td><td>Above goal → scale up</td></tr><tr><td>4</td><td>TPCH_SF100 (4-table join)</td><td>Medium</td><td class="num">4 / 14</td><td class="num">7 of 14</td><td class="num">2,380</td><td class="num">884 / 467 / 0</td><td>Limit-bound (Medium × 14 ceiling) — compile-dominated; user chose pre-aggregated dynamic table</td></tr><tr><td>5</td><td>SHIPPED_ITEMS_DAILY (pre-aggregated dynamic table)</td><td>X-Small</td><td class="num">4 / 8</td><td class="num">4 of 8</td><td class="num">511</td><td class="num">150 / 23 / 0</td><td><strong>Goal met</strong></td></tr></tbody></table>
 </section>
 
 <section>
   <h2>Optimization Recommendations</h2>
   <h3>To meet the latency goal</h3>
-  <ol>
-    <li>Already met at <strong>Small × MCW 7-10</strong> with zero-copy on the source tables. No further tuning is required for the current workload shape.</li>
-  </ol>
+  <ol><li><strong>Serve the dashboard from the pre-aggregated dynamic table</strong> <code>SHIPPED_ITEMS_DAILY</code> (ship date × region × nation × market segment, 315,750 rows, CLUSTER BY L_SHIPDATE) instead of joining LINEITEM/ORDERS/CUSTOMER/NATION. This took server P95 from 2,380 ms (Medium × 14) to 511 ms (X-Small × 8).</li><li>Rewrite each dashboard tile as <code>SELECT L_SHIPDATE, SUM(ITEMS) … WHERE L_SHIPDATE BETWEEN … AND &lt;filters&gt; GROUP BY ALL</code>; results are identical to the join (verified on 1996-01, US).</li><li>In production, point the dynamic table at your real source and pick <code>TARGET_LAG</code> to match dashboard freshness; use incremental refresh where the source supports it (FULL was used here because the source is a share).</li><li>To cut the remaining tail (P99 752 ms, driven by occasional 1–2.5 s compile times), use bind-parameterized queries from the dashboard so plans are reused, and keep the SQL text stable.</li></ol>
 
   <h3>Already correct — keep these</h3>
-  <ul>
-    <li><strong>Clustering keys are correct on all three tables.</strong> <code>ORDERS.O_ORDERDATE</code>, <code>CUSTOMER.C_CUSTKEY</code>, <code>NATION.N_NATIONKEY</code>: each matches the query predicates and join keys, giving strong pruning and cheap joins.</li>
-    <li><strong>Zero-copy path is the right choice.</strong> All tables are standard and already well-clustered; no interactive-table copies are needed. Any future refresh of the base tables is instantly visible to the interactive warehouse.</li>
-    <li><strong>Fallback warehouse is set.</strong> <code>IWB_202609091200_BENCH_WH_STD</code> (X-Small) will catch any accidental query that exceeds the 5-s interactive cancel — during this run none was needed, but the safety net is in place for future ad-hoc queries.</li>
-    <li><strong>MIN=7 clusters is warm at the start of a spike.</strong> New users pay ~30–50&nbsp;ms of cold-cluster warm-up on a fresh cluster; keeping seven clusters up front avoids the cold-start tax during peak dashboard hours.</li>
-    <li><strong>MAX=10 gives headroom.</strong> Only 8 of the 10 configured clusters were used at 50 concurrent users, so you have ~25% burst headroom before more clusters spin up.</li>
-  </ul>
+  <ul><li>Zero-copy interactive warehouse — no interactive tables needed; the dynamic table is a normal Snowflake object.</li><li>X-Small size: the working set is ~3 MB; larger sizes would add cost, not speed.</li><li>MIN 4 / MAX 8 clusters, STANDARD scaling: zero queueing with 4 clusters used at 50 users.</li><li>Fallback warehouse configured: 0 queries needed it in the final run.</li><li>API layer: client–server delta 8–78 ms, baseline p99 1 ms — not a bottleneck.</li></ul>
 
   <h3>General guidance for dashboards on Interactive</h3>
-  <ul>
-    <li><strong>Keep the dashboard's date-range default aligned with hot cache.</strong> The Small warehouse can hold the full 4.6&nbsp;GB working set. If users routinely pick multi-year ranges, keep the tables attached to the WH (already done) so proactive caching keeps them warm across clusters.</li>
-    <li><strong>Consider a pre-aggregated Dynamic Table for the "top of the funnel" tile</strong> (nation-level rollup by month, no other filter). It would reduce that tile to a few hundred rows of scan and drop its latency into double-digit ms — freeing capacity for the detail tiles.</li>
-    <li><strong>Watch queue time as concurrency grows.</strong> If <code>AVG_QUEUE_MS &gt; 0</code> starts appearing in <code>QUERY_HISTORY_BY_WAREHOUSE</code>, bump MAX_CLUSTER_COUNT (scale out). If queue stays at 0 but P95 drifts up, bump the SKU (scale up). The current run is 0 on both — plenty of margin.</li>
-    <li><strong>Guard against runaway ad-hoc queries.</strong> The fallback warehouse (X-Small) will catch anything exceeding 5&nbsp;s; monitor its usage in ACCOUNT_USAGE to spot dashboard cards that grew beyond the interactive envelope.</li>
-    <li><strong>Cache warm-up matters after any WH change.</strong> <code>CREATE OR REPLACE INTERACTIVE WAREHOUSE</code> (used by resize) resets the data cache. After a resize, run a handful of primer queries before letting real users in — an X-Small warms at ~300–400&nbsp;MB/s, so 4.6&nbsp;GB takes ~15&nbsp;s.</li>
-    <li><strong>Result cache is disabled in this benchmark by design</strong> (<code>USE_CACHED_RESULT=FALSE</code>). In production, leave it on: identical dashboard queries within 24&nbsp;h return in single-digit ms.</li>
-  </ul>
+  <ul><li>For dashboards over large fact tables, pre-aggregate to the grain the dashboard actually filters on; interactive warehouses then serve each tile from a few MB.</li><li>Scaling size or clusters cannot reduce compile time — check <code>COMPILATION_TIME</code> before escalating.</li><li>Size clusters from in-flight queries (Little's law), not user count: at ~170 ms per query only ~8 queries are in flight for 50 users.</li><li>Re-run this benchmark against production data and the real filter mix before go-live.</li></ul>
 </section>
 
 <section>
@@ -266,38 +261,19 @@ ORDER BY N_NAME NULLS LAST;</pre>
   <div class="grid2">
     <div>
       <h3>Compute pools</h3>
-      <ul>
-        <li>IWB_202609091200_BENCH_API_POOL — CPU_X64_M · 1–4 nodes · hosts 3 API instances</li>
-        <li>IWB_202609091200_BENCH_LOCUST_POOL — CPU_X64_M · 1–2 nodes · hosts 1 Locust instance</li>
-      </ul>
+      <ul><li>IWB_202611301200_API_POOL — CPU_X64_M, 1–4 nodes</li><li>IWB_202611301200_LOCUST_POOL — CPU_X64_M, 1–2 nodes</li></ul>
     </div>
     <div>
       <h3>API server (per uvicorn worker)</h3>
-      <ul>
-        <li>Framework: FastAPI + Snowflake Python connector</li>
-        <li>Instances: 3 · Workers per instance: 4 · POOL_SIZE=50</li>
-        <li>CPU: 2000m request / 4000m limit · Memory: 2Gi request / 4Gi limit</li>
-        <li>Endpoints: <code>/api/run/interactive</code>, <code>/api/run/baseline</code>, <code>/api/health</code></li>
-      </ul>
+      <ul><li>Image interactive-benchmark:0.3.7, BENCHMARK_ROLE=api</li><li>3 instances × 4 uvicorn workers, POOL_SIZE=50, warmup 10</li><li>Role SYSADMIN, default warehouse IWB_202611301200_STD_WH</li><li>CPU 2–4 cores, memory 2–4 GiB</li></ul>
     </div>
     <div>
       <h3>Interactive warehouse</h3>
-      <ul>
-        <li>Name: IWB_202609091200_BENCH_WH_INT</li>
-        <li>Size: Small · MIN_CLUSTER_COUNT=7 · MAX_CLUSTER_COUNT=10 · SCALING_POLICY=STANDARD</li>
-        <li>AUTO_SUSPEND=86400 s (24 h) · AUTO_RESUME=TRUE</li>
-        <li>Attached tables: ORDERS, CUSTOMER, NATION, REGION (proactive cache)</li>
-        <li>Fallback: IWB_202609091200_BENCH_WH_STD (X-Small)</li>
-      </ul>
+      <ul><li>IWB_202611301200_INT_WH, X-Small (final), MIN 4 / MAX 8 clusters, STANDARD</li><li>AUTO_SUSPEND=86400, fallback IWB_202611301200_STD_WH</li><li>Tables attached: TPCH_SF100 LINEITEM/ORDERS/CUSTOMER/NATION/REGION, TPCH_AGG.SHIPPED_ITEMS_DAILY</li></ul>
     </div>
     <div>
       <h3>Locust</h3>
-      <ul>
-        <li>Version: 2.45.0 · Mode: non-headless with --autostart --autoquit</li>
-        <li>Users: 50 · Spawn rate: 5/s · Duration: 180 s</li>
-        <li>Target: <code>http://benchmark-api:3000</code> (SPCS internal DNS)</li>
-        <li>Two-phase: baseline (<code>/api/run/baseline</code>) → benchmark (<code>/api/run/interactive</code>) with 5 SQL variants</li>
-      </ul>
+      <ul><li>Locust 2.45.0, 50 users, spawn 5/s, 3 m measured after ramp-up</li><li>Think time 0.5–1.5 s</li><li>Baseline 1 m on /api/run/baseline: p99 1 ms, 0 failures</li></ul>
     </div>
   </div>
 </section>
