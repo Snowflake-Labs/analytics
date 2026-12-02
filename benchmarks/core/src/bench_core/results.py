@@ -128,6 +128,8 @@ def print_table(results: list[QueryResult]) -> None:
 
 def print_summary(summary: dict) -> None:
     print("\nSummary:")
+    if summary.get("description"):
+        print(f"  description   : {summary['description']}")
     if summary.get("warehouse"):
         wh_size = summary.get("warehouse_size", "unknown")
         print(f"  warehouse     : {summary['warehouse']} ({wh_size})")
