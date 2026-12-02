@@ -21,6 +21,10 @@ Rules:
 6. After editing versions, run `uv lock` in this directory so `uv.lock` stays in sync, and commit it with the change.
 7. Document user-visible changes (new options, new columns) in the READMEs of the affected benchmarks.
 
+## Results folders
+
+Changes in any `results/` folder must never be committed automatically. ALWAYS ask the user whether to commit them or not.
+
 ## Project layout
 
 This is a uv workspace (one shared virtualenv and `uv.lock`) with three members:
