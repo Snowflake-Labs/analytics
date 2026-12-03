@@ -1,6 +1,6 @@
 [project]
 name = "iw-ssb"
-version = "0.3.0"
+version = "0.3.1"
 description = "SSB (Star Schema Benchmark) runner for Snowflake warehouses"
 requires-python = ">=3.13"
 dependencies = [

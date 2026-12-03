@@ -39,6 +39,7 @@ from bench_core.snowflake_results import (
     SETUP_SCRIPT,
     TEARDOWN_SCRIPT,
     check_results_warehouse,
+    ensure_description_column,
     results_table_fqn,
     save_run_to_snowflake,
 )
@@ -339,6 +340,8 @@ def cmd_run(args) -> int:
         if args.save_to_snowflake:
             try:
                 check_results_warehouse(conn)
+                if getattr(args, "description", None):
+                    ensure_description_column(conn)
             except RuntimeError as exc:
                 print(f"\n{exc}", file=sys.stderr)
                 return 2

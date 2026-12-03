@@ -1,6 +1,6 @@
 [project]
 name = "bench-core"
-version = "0.2.0"
+version = "0.2.1"
 description = "Shared Snowflake benchmark harness (setup / run / teardown / results) used by tpc-h and ssb"
 requires-python = ">=3.13"
 dependencies = [

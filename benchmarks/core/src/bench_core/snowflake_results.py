@@ -37,6 +37,27 @@ def results_table_fqn() -> str:
     return f"{_cfg.BENCHMARK_DATABASE}.{_cfg.SPEC.results_schema}.{RESULTS_TABLE}"
 
 
+def ensure_description_column(conn, warehouse: str = RESULTS_WAREHOUSE) -> None:
+    """Make sure the results table has a DESCRIPTION column, adding it if missing.
+
+    Raises RuntimeError if the column is missing and cannot be added.
+    """
+    table = results_table_fqn()
+    with conn.cursor() as cur:
+        cur.execute(f"USE WAREHOUSE {warehouse}")
+        try:
+            cur.execute(f"SHOW COLUMNS LIKE 'DESCRIPTION' IN TABLE {table}")
+            if cur.fetchall():
+                return
+            cur.execute(f"ALTER TABLE {table} ADD COLUMN DESCRIPTION VARCHAR")
+        except snowflake.connector.errors.ProgrammingError as exc:
+            raise RuntimeError(
+                f"Cannot update the schema of {table} to add the DESCRIPTION column: "
+                f"Snowflake error: '{exc.msg}'.\n"
+                "Ask the table owner to run setup, or to add the column, then retry."
+            ) from exc
+
+
 def save_run_to_snowflake(conn, json_path: Path, run_ts: datetime | None = None,
     warehouse: str = RESULTS_WAREHOUSE) -> int:
     """Insert one row for the run described by ``json_path``; returns the run id."""
@@ -86,7 +107,6 @@ def save_run_to_snowflake(conn, json_path: Path, run_ts: datetime | None = None,
     ]
     with conn.cursor() as cur:
         cur.execute(f"USE WAREHOUSE {warehouse}")
-        cur.execute(f"ALTER TABLE IF EXISTS {results_table_fqn()} ADD COLUMN IF NOT EXISTS DESCRIPTION VARCHAR")
         # Fetch the id up front so it can be reported back to the caller.
         cur.execute(
             f"SELECT {_cfg.BENCHMARK_DATABASE}.{_cfg.SPEC.results_schema}.{RESULTS_SEQUENCE}.NEXTVAL"
