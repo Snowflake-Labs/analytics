@@ -21,7 +21,7 @@ wheels = [
 
 [[package]]
 name = "bench-core"
-version = "0.2.1"
+version = "0.2.2"
 source = { editable = "core" }
 dependencies = [
     { name = "keyring" },
@@ -38,7 +38,7 @@ requires-dist = [
 
 [[package]]
 name = "benchmarks"
-version = "0.2.1"
+version = "0.2.2"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -263,7 +263,7 @@ wheels = [
 
 [[package]]
 name = "iw-ssb"
-version = "0.3.1"
+version = "0.3.2"
 source = { editable = "ssb" }
 dependencies = [
     { name = "bench-core" },
@@ -274,7 +274,7 @@ requires-dist = [{ name = "bench-core", editable = "core" }]
 
 [[package]]
 name = "iw-tpch"
-version = "0.5.1"
+version = "0.5.2"
 source = { editable = "tpc-h" }
 dependencies = [
     { name = "bench-core" },

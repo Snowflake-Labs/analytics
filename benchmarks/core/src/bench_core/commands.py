@@ -390,6 +390,8 @@ def cmd_run(args) -> int:
                 file_sizes[tbl] = row[1] if row else "unknown"
             print(f"  file size    : {', '.join(f'{t}={s}' for t, s in file_sizes.items())}")
 
+        print("Done. Starting benchmark...")
+
         for iteration in range(1, args.iterations + 1):
             print(f"\n--- iteration {iteration} ---")
             iter_results = run_benchmark_iteration(
