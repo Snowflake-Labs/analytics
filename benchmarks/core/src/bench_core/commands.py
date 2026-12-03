@@ -39,6 +39,7 @@ from bench_core.snowflake_results import (
     SETUP_SCRIPT,
     TEARDOWN_SCRIPT,
     check_results_warehouse,
+    ensure_description_column,
     results_table_fqn,
     save_run_to_snowflake,
 )
@@ -321,15 +322,17 @@ def cmd_run(args) -> int:
         f"{mode_label}"
     )
     if not args.schema and not args.warehouse:
-        print(f"  warehouse : {warehouse_type}")
-        print(f"  tables    : {tables_type}")
-    print(f"  scale     : SF{scale}")
-    print(f"  workload  : {workload}")
-    print(f"  connection: {connection}")
-    print(f"  database  : {database}")
-    print(f"  schema    : {schema}")
+        print(f"  warehouse    : {warehouse_type}")
+        print(f"  tables       : {tables_type}")
+    print(f"  scale        : SF{scale}")
+    print(f"  workload     : {workload}")
+    if getattr(args, "description", None):
+        print(f"  description  : {args.description}")
+    print(f"  connection   : {connection}")
+    print(f"  database     : {database}")
+    print(f"  schema       : {schema}")
     if args.save_to_snowflake:
-        print(f"  save to   : {results_table_fqn()} (via {RESULTS_WAREHOUSE})")
+        print(f"  save to      : {results_table_fqn()} (via {RESULTS_WAREHOUSE})")
 
     results: list[QueryResult] = []
     wh_size = "unknown"
@@ -337,6 +340,8 @@ def cmd_run(args) -> int:
         if args.save_to_snowflake:
             try:
                 check_results_warehouse(conn)
+                if getattr(args, "description", None):
+                    ensure_description_column(conn)
             except RuntimeError as exc:
                 print(f"\n{exc}", file=sys.stderr)
                 return 2
@@ -364,11 +369,11 @@ def cmd_run(args) -> int:
                 )
             return 2
 
-        print(f"  warehouse : {warehouse} ({wh_size})")
+        print(f"  warehouse    : {warehouse} ({wh_size})")
 
         cur.execute("SELECT CURRENT_VERSION()")
         version = cur.fetchone()[0]
-        print(f"  version   : {version}")
+        print(f"  version      : {version}")
 
         file_sizes: dict[str, str] = {}
         if tables_type == "iceberg":
@@ -383,7 +388,9 @@ def cmd_run(args) -> int:
                 )
                 row = cur.fetchone()
                 file_sizes[tbl] = row[1] if row else "unknown"
-            print(f"  file size : {', '.join(f'{t}={s}' for t, s in file_sizes.items())}")
+            print(f"  file size    : {', '.join(f'{t}={s}' for t, s in file_sizes.items())}")
+
+        print("Done. Starting benchmark...")
 
         for iteration in range(1, args.iterations + 1):
             print(f"\n--- iteration {iteration} ---")
@@ -417,6 +424,8 @@ def cmd_run(args) -> int:
     summary["warehouse"] = warehouse
     summary["warehouse_size"] = wh_size
     summary["server_version"] = version
+    if getattr(args, "description", None):
+        summary["description"] = args.description
     if file_sizes:
         summary["target_file_size"] = file_sizes
     print_table(results)

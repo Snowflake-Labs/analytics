@@ -193,6 +193,8 @@ All three workloads were verified to return identical result sets on standard, i
 
 Pass `--save-to-snowflake` to `run` to also store the run in the hybrid table `<SOLUTION_NAME>_BENCH_DB.SSB_RESULTS.BENCHMARK_RUNS`. Create the table first with `setup --save-to-snowflake`. `setup --recreate-results-table` drops and recreates the table and its sequence. Rows are written using the standard warehouse `COMPUTE_WH` (hybrid tables can't be written through an interactive warehouse); set `RESULTS_WAREHOUSE` in `.env` to use a different one. The columns are identical to the `tpc-h` harness (`BENCHMARK_RUN_ID`, `BENCHMARK_RUN_TS`, run type columns, summary stats, `RESULTS_JSON`).
 
+Pass `--description "..."` to `run` to label a run with free text. It is shown in the run summary, stored in the results JSON, and saved in the `DESCRIPTION` column of `BENCHMARK_RUNS` (the column is added automatically to existing tables).
+
 ## Result validation (SF1)
 
 When you run with `--scale 1`, each successful query is checked against the reference rows in `ssb-results-1GB.json`. The file defines one reference row per query (`Q1.1` … `Q4.3`). Validation passes if that row appears in the result set. Matching rules are the same as in `tpc-h`:

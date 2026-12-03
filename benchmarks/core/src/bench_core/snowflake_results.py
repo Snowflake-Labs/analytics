@@ -37,6 +37,27 @@ def results_table_fqn() -> str:
     return f"{_cfg.BENCHMARK_DATABASE}.{_cfg.SPEC.results_schema}.{RESULTS_TABLE}"
 
 
+def ensure_description_column(conn, warehouse: str = RESULTS_WAREHOUSE) -> None:
+    """Make sure the results table has a DESCRIPTION column, adding it if missing.
+
+    Raises RuntimeError if the column is missing and cannot be added.
+    """
+    table = results_table_fqn()
+    with conn.cursor() as cur:
+        cur.execute(f"USE WAREHOUSE {warehouse}")
+        try:
+            cur.execute(f"SHOW COLUMNS LIKE 'DESCRIPTION' IN TABLE {table}")
+            if cur.fetchall():
+                return
+            cur.execute(f"ALTER TABLE {table} ADD COLUMN DESCRIPTION VARCHAR")
+        except snowflake.connector.errors.ProgrammingError as exc:
+            raise RuntimeError(
+                f"Cannot update the schema of {table} to add the DESCRIPTION column: "
+                f"Snowflake error: '{exc.msg}'.\n"
+                "Ask the table owner to run setup, or to add the column, then retry."
+            ) from exc
+
+
 def save_run_to_snowflake(conn, json_path: Path, run_ts: datetime | None = None,
     warehouse: str = RESULTS_WAREHOUSE) -> int:
     """Insert one row for the run described by ``json_path``; returns the run id."""
@@ -56,11 +77,11 @@ def save_run_to_snowflake(conn, json_path: Path, run_ts: datetime | None = None,
           TOTAL_QUERIES, SUCCESSFUL, FAILED, VALIDATION_PASSED, VALIDATION_FAILED,
           {", ".join(stat_cols)},
           CONNECTION, DATABASE_NAME, SCHEMA_NAME, WAREHOUSE, WAREHOUSE_SIZE, SERVER_VERSION,
-          TARGET_FILE_SIZE, RESULTS_JSON
+          TARGET_FILE_SIZE, RESULTS_JSON, DESCRIPTION
         )
         SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
           {", ".join(["%s"] * len(stat_cols))},
-          %s, %s, %s, %s, %s, %s, PARSE_JSON(%s), PARSE_JSON(%s)
+          %s, %s, %s, %s, %s, %s, PARSE_JSON(%s), PARSE_JSON(%s), %s
     """
     params = [
         run_ts.strftime("%Y-%m-%d %H:%M:%S.%f"),
@@ -82,6 +103,7 @@ def save_run_to_snowflake(conn, json_path: Path, run_ts: datetime | None = None,
         s.get("server_version"),
         json.dumps(target_fs) if target_fs is not None else None,
         json.dumps(doc),
+        s.get("description"),
     ]
     with conn.cursor() as cur:
         cur.execute(f"USE WAREHOUSE {warehouse}")

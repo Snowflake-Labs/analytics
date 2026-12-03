@@ -185,6 +185,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Snowflake warehouse to use (overrides the default for --warehouse-type and --scale)",
     )
     run_p.add_argument(
+        "--description",
+        default=None,
+        help="Free-text description of this benchmark run (stored in results JSON and Snowflake)",
+    )
+    run_p.add_argument(
         "--save-to-snowflake",
         action="store_true",
         default=False,

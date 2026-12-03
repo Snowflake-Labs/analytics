@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import sys
+import threading
 import time
+from contextlib import contextmanager
 
 import snowflake.connector
 
@@ -31,11 +34,36 @@ def use_benchmark_context(cur, database: str, schema: str, warehouse: str) -> No
     cur.execute(f"USE WAREHOUSE {warehouse}")
 
 
+@contextmanager
+def progress(label: str):
+    """Print ``label`` then a dot every second until the block finishes."""
+    done = threading.Event()
+
+    def _dots() -> None:
+        while not done.wait(1.0):
+            sys.stdout.write(".")
+            sys.stdout.flush()
+
+    sys.stdout.write(label)
+    sys.stdout.flush()
+    ticker = threading.Thread(target=_dots, daemon=True)
+    ticker.start()
+    try:
+        yield
+    finally:
+        done.set()
+        ticker.join()
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+
+
 def connect(*, connection_name: str | None = None):
     """Open a connection using the named connection from connections.toml."""
-    conn = snowflake.connector.connect(**_connect_kwargs(connection_name=connection_name))
-    with conn.cursor() as cur:
-        disable_cached_results(cur)
+    kwargs = _connect_kwargs(connection_name=connection_name)
+    with progress("Connecting to Snowflake..."):
+        conn = snowflake.connector.connect(**kwargs)
+        with conn.cursor() as cur:
+            disable_cached_results(cur)
     return conn
 
 
@@ -72,23 +100,22 @@ def ensure_warehouse_started(
 
     Returns the warehouse size (e.g. 'XSMALL'), or 'unknown' if unavailable.
     """
-    row = _warehouse_row(conn, warehouse)
+    with progress(f"Checking warehouse {warehouse}..."):
+        row = _warehouse_row(conn, warehouse)
     if row is None:
         raise RuntimeError(f"Warehouse '{warehouse}' not found.")
 
     state = str(row["state"]).upper()
     if state != "STARTED":
-        print(f"Warehouse {warehouse} is {state}; resuming…")
-        with conn.cursor() as cur:
-            cur.execute(f"ALTER WAREHOUSE {warehouse} RESUME IF SUSPENDED")
-        while True:
-            time.sleep(poll_interval_s)
-            row = _warehouse_row(conn, warehouse)
-            if row is None:
-                raise RuntimeError(f"Warehouse '{warehouse}' not found.")
-            state = str(row["state"]).upper()
-            if state == "STARTED":
-                break
-            print(f"Waiting for warehouse {warehouse} to start (state: {state})…")
-
+        with progress(f"Warehouse {warehouse} is {state}; resuming..."):
+            with conn.cursor() as cur:
+                cur.execute(f"ALTER WAREHOUSE {warehouse} RESUME IF SUSPENDED")
+            while True:
+                time.sleep(poll_interval_s)
+                row = _warehouse_row(conn, warehouse)
+                if row is None:
+                    raise RuntimeError(f"Warehouse '{warehouse}' not found.")
+                state = str(row["state"]).upper()
+                if state == "STARTED":
+                    break
     return _size_from_row(row)
