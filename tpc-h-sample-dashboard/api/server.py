@@ -36,6 +36,10 @@ CONNECTION_NAME = os.environ.get("CONNECTION_NAME")
 POOL_SIZE = int(os.environ.get("POOL_SIZE", "40"))
 POOL_WARMUP = int(os.environ.get("POOL_WARMUP", "0"))
 POOL_ACQUIRE_TIMEOUT = float(os.environ.get("POOL_ACQUIRE_TIMEOUT", "30"))
+# Recycle pooled connections before their Snowflake sessions expire.
+POOL_MAX_CONN_AGE = float(os.environ.get("POOL_MAX_CONN_AGE", "1800"))
+# Session/master token expired or invalid: discard the connection and reconnect.
+AUTH_EXPIRED_ERRNOS = {390111, 390112, 390114}
 WORKERS = int(os.environ.get("WORKERS", "1"))
 LOOKBACK_DAYS_OPTIONS = [15, 30, 90, 180]
 DEFAULT_LOOKBACK_DAYS = 90
@@ -248,12 +252,15 @@ class ConnectionPool:
     - acquire() blocks up to POOL_ACQUIRE_TIMEOUT waiting for a slot; if the
       idle queue is empty when a slot is granted, a new connection is created.
     - release() returns the connection to the idle queue and frees the slot.
+    - Connections older than POOL_MAX_CONN_AGE are closed instead of reused, so
+      a fresh connection picks up the current SPCS OAuth token file.
     """
 
     def __init__(self, size: int = POOL_SIZE) -> None:
         self._size = size
         self._idle: dict[str, Queue[snowflake.connector.SnowflakeConnection]] = {}
         self._sem: dict[str, Semaphore] = {}
+        self._created: dict[int, float] = {}
         self._init_lock = Lock()
 
     def _slots_for(
@@ -266,7 +273,21 @@ class ConnectionPool:
             return self._idle[key], self._sem[key]
 
     def _new_connection(self, target: str, scale: str) -> snowflake.connector.SnowflakeConnection:
-        return snowflake.connector.connect(**connection_kwargs_for(target, scale))
+        conn = snowflake.connector.connect(**connection_kwargs_for(target, scale))
+        self._created[id(conn)] = time.monotonic()
+        return conn
+
+    def _expired(self, conn: snowflake.connector.SnowflakeConnection) -> bool:
+        created = self._created.get(id(conn))
+        return created is None or time.monotonic() - created > POOL_MAX_CONN_AGE
+
+    def discard(self, conn: snowflake.connector.SnowflakeConnection) -> None:
+        """Close a connection so release() won't return it to the idle queue."""
+        self._created.pop(id(conn), None)
+        try:
+            conn.close()
+        except Exception:
+            pass
 
     def acquire(self, target: str, scale: str) -> snowflake.connector.SnowflakeConnection:
         key = f"{target}:{scale}"
@@ -286,6 +307,10 @@ class ConnectionPool:
                 except Empty:
                     return self._new_connection(target, scale)
                 if conn.is_closed():
+                    self._created.pop(id(conn), None)
+                    continue
+                if self._expired(conn):
+                    self.discard(conn)
                     continue
                 return conn
         except Exception:
@@ -348,15 +373,24 @@ pool_ready = asyncio.Event()
 def execute_query(
     sql: str, target: str, scale: str, binds: list[Any] | None = None
 ) -> tuple[list[dict[str, Any]], int]:
-    conn = pool.acquire(target, scale)
-    try:
-        with conn.cursor(DictCursor) as cur:
-            t0 = time.perf_counter()
-            cur.execute(sql, binds or ())
-            elapsed_ms = round((time.perf_counter() - t0) * 1000)
-            return cur.fetchall(), elapsed_ms
-    finally:
-        pool.release(target, scale, conn)
+    for attempt in range(2):
+        conn = pool.acquire(target, scale)
+        try:
+            with conn.cursor(DictCursor) as cur:
+                t0 = time.perf_counter()
+                cur.execute(sql, binds or ())
+                elapsed_ms = round((time.perf_counter() - t0) * 1000)
+                return cur.fetchall(), elapsed_ms
+        except snowflake.connector.errors.Error as exc:
+            if exc.errno not in AUTH_EXPIRED_ERRNOS:
+                raise
+            pool.discard(conn)
+            if attempt:
+                raise
+            log.warning("Snowflake auth expired (%s); reconnecting", exc.errno)
+        finally:
+            pool.release(target, scale, conn)
+    raise RuntimeError("unreachable")
 
 
 def run_dashboard_query(
